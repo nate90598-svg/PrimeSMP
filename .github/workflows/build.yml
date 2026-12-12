@@ -1,0 +1,23 @@
+name: Build plugin
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Arrange files
+        run: |
+          mkdir -p src/main/java/com/customswords src/main/resources
+          if [ -f CustomSwords.java ]; then mv *.java src/main/java/com/customswords/; fi
+          if [ -f plugin.yml ]; then mv plugin.yml config.yml src/main/resources/; fi
+      - run: mvn -B package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrimeSMP
+          path: target/CustomSwords.jar
