@@ -430,4 +430,87 @@ class RitualManager implements Listener {
     public void onItemDespawn(ItemDespawnEvent e) {
         if (guardedItem(e.getEntity())) e.setCancelled(true);
     }
+
+    // ------------------------------------------------------------------ delivery
+
+    private void giveOrQueue(UUID uuid, CustomSwords.SwordType t) {
+        Player p = Bukkit.getPlayer(uuid);
+        if (p != null) {
+            deliver(p, t);
+        } else {
+            pending.computeIfAbsent(uuid, k -> new ArrayList<>()).add(t.id);
+            save();
+        }
+    }
+
+    private void deliver(Player p, CustomSwords.SwordType t) {
+        for (ItemStack extra : p.getInventory().addItem(plugin.createSword(t)).values()) {
+            p.getWorld().dropItemNaturally(p.getLocation(), extra);
+        }
+        p.sendMessage(plugin.msg("sword-ready", Map.of("sword", nameOf(t))));
+    }
+
+    // ------------------------------------------------------------------ boss bar helpers
+
+    private String nameOf(CustomSwords.SwordType t) {
+        return plugin.getConfig().getString(t.path("display-name"), t.defaultName);
+    }
+
+    /** Overworld / The Nether / The End (falls back to the world name for custom dimensions). */
+    private String dimension() {
+        World w = Bukkit.getWorld(world);
+        if (w == null) return world;
+        return switch (w.getEnvironment()) {
+            case NORMAL -> "Overworld";
+            case NETHER -> "The Nether";
+            case THE_END -> "The End";
+            default -> world;
+        };
+    }
+
+    private Map<String, String> placeholders() {
+        return Map.of(
+                "sword", nameOf(sword),
+                "x", String.valueOf(x),
+                "y", String.valueOf(y_),
+                "z", String.valueOf(z),
+                "world", world,
+                "dimension", dimension());
+    }
+
+    private float progress() {
+        long rem = Math.max(0L, endMillis - System.currentTimeMillis());
+        return Math.max(0f, Math.min(1f, (float) rem / (float) totalMillis));
+    }
+
+    private Component title() {
+        long rem = Math.max(0L, endMillis - System.currentTimeMillis());
+        long secs = (rem + 999) / 1000;
+        String s = plugin.getConfig().getString("ritual.bossbar-title", "{sword} - {x}, {y}, {z} - {dimension} - {time}")
+                .replace("{sword}", nameOf(sword))
+                .replace("{x}", String.valueOf(x))
+                .replace("{y}", String.valueOf(y_))
+                .replace("{z}", String.valueOf(z))
+                .replace("{world}", world)
+                .replace("{dimension}", dimension())
+                .replace("{time}", String.format(Locale.ROOT, "%d:%02d", secs / 60, secs % 60));
+        // Black text is hard to read over the game world, so Void's title is dark gray.
+        TextColor color = sword == CustomSwords.SwordType.VOID ? NamedTextColor.DARK_GRAY : sword.color;
+        return Component.text(s, color);
+    }
+
+    private BossBar.Color barColor() {
+        String def = switch (sword) {
+            case DASH -> "GREEN";
+            case BOLT -> "YELLOW";
+            case HEART -> "RED";
+            case VOID -> "PURPLE"; // Minecraft has no black boss bar color
+        };
+        String name = plugin.getConfig().getString("ritual.bossbar-colors." + sword.id, def);
+        try {
+            return BossBar.Color.valueOf(name.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            return BossBar.Color.valueOf(def);
+        }
+    }
 }
